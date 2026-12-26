@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Поиск квартир и критерии</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #0f172a);
+      --sec-bg: var(--tg-theme-secondary-bg-color, #1e293b);
+      --text: var(--tg-theme-text-color, #f1f5f9);
+      --hint: var(--tg-theme-hint-color, #94a3b8);
+      --btn: var(--tg-theme-button-color, #0284c7);
+      --btn-text: var(--tg-theme-button-text-color, #ffffff);
+      --border: rgba(148, 163, 184, 0.22);
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 12px 12px 90px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .header h1 { margin: 0; font-size: 18px; font-weight: 700; }
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: var(--sec-bg); color: var(--hint); border: 1px solid var(--border); }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 12px; background: var(--sec-bg); padding: 4px; border-radius: 12px; }
+    .tab { border: 0; background: transparent; color: var(--hint); padding: 8px 4px; border-radius: 9px; font-weight: 600; font-size: 12px; cursor: pointer; }
+    .tab.active { background: var(--btn); color: var(--btn-text); }
+    .pane { display: none; }
+    .pane.active { display: block; }
+    .card { background: var(--sec-bg); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+    .card-title { font-size: 12px; font-weight: 700; color: var(--hint); text-transform: uppercase; letter-spacing: 0.4px; margin: 0 0 10px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .field { margin-bottom: 8px; }
+    label { display: block; font-size: 12px; color: var(--hint); margin-bottom: 4px; }
+    input, select {
+      width: 100%;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--btn); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .chip {
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+    .chip.on { background: var(--btn); color: var(--btn-text); border-color: var(--btn); }
+    .toggles { display: flex; flex-direction: column; gap: 8px; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 2px; }
+    .toggle-row span { font-size: 14px; }
+    input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--btn); margin: 0; }
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border: 0;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      background: var(--btn);
+      color: var(--btn-text);
+      margin-bottom: 8px;
+    }
+    .btn.secondary { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+    .btn.green { background: #16a34a; color: #fff; }
+    .btn:disabled { opacity: 0.55; }
+    .platform-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .plat-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 11px 8px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 13px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .plat-btn.primary { border-color: var(--btn); }
+    .status {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-top: 8px;
+      display: none;
+      white-space: pre-line;
+    }
+    .status.ok { display: block; background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.4); color: var(--text); }
+    .status.err { display: block; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: var(--text); }
+    .hint { font-size: 12px; color: var(--hint); margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🏠 Поиск квартир</h1>
+    <span class="badge" id="cloudBadge">Облако 24/7</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="openTab('search', this)">🔎 Поиск</button>
+    <button class="tab" onclick="openTab('monitor', this)">⚙️ Мониторинг</button>
+    <button class="tab" onclick="openTab('connect', this)">🔑 Облако</button>
+  </div>
+
+  <!-- TAB 1: GLOBAL SEARCH -->
+  <div id="pane-search" class="pane active">
+    <div class="card">
+      <div class="card-title">Основные параметры</div>
+      <div class="field">
+        <label>Тип сделки</label>
+        <select id="dealType" onchange="refreshLinks()">
+          <option value="rent_long">Долгосрочная аренда</option>
+          <option value="rent_daily">Посуточная аренда</option>
+          <option value="buy_secondary">Покупка (вторичка)</option>
+          <option value="buy_new">Покупка (новостройка)</option>
+        </select>
+      </div>
+      <div class="row2">
+        <div>
+          <label>Бюджет от (₽)</label>
+          <input id="priceMin" type="number" inputmode="numeric" value="20000" oninput="refreshLinks()" />
+        </div>
+        <div>
+          <label>Бюджет до (₽)</label>
+          <input id="priceMax" type="number" inputmode="numeric" value="60000" oninput="refreshLinks()" />
+        </div>
+      </div>
+      <div class="row2">
+        <div>
+          <label>Площадь от (м²)</label>
+          <input id="areaMin" type="number" inputmode="numeric" value="45" oninput="refreshLinks()" />
+        </div>
+        <div>
+          <label>Площадь до (м²)</label>
+          <input id="areaMax" type="number" inputmode="numeric" value="65" oninput="refreshLinks()" />
+        </div>
+      </div>
+      <label>Комнаты</label>
+      <div class="chips" id="roomChips">
+        <span class="chip" data-room="0" onclick="toggleChip(this)">Студия</span>
+        <span class="chip" data-room="1" onclick="toggleChip(this)">1-к</span>
+        <span class="chip on" data-room="2" onclick="toggleChip(this)">2-к</span>
+        <span class="chip on" data-room="3" onclick="toggleChip(this)">3-к</span>
+        <span class="chip" data-room="4" onclick="toggleChip(this)">4+к</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Локация и станции D4</div>
+      <div class="chips" id="stationChips">
+        <span class="chip on" data-st="Железнодорожная" onclick="toggleStationChip(this)">Железнодорожная</span>
+        <span class="chip on" data-st="Ольгино" onclick="toggleStationChip(this)">Ольгино</span>
+        <span class="chip on" data-st="Кучино" onclick="toggleStationChip(this)">Кучино</span>
+        <span class="chip on" data-st="Салтыковская" onclick="toggleStationChip(this)">Салтыковская</span>
+        <span class="chip on" data-st="Никольское" onclick="toggleStationChip(this)">Никольское</span>
+        <span class="chip on" data-st="Реутов" onclick="toggleStationChip(this)">Реутов</span>
+      </div>
+      <div class="row2">
+        <div>
+          <label>Области / города</label>
+          <input id="regions" value="Московская область, Москва" oninput="refreshLinks()" />
+        </div>
+        <div>
+          <label>Пешком до станции (мин)</label>
+          <input id="maxWalk" type="number" inputmode="numeric" value="15" oninput="refreshLinks()" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Доп. станции или текст (ЖК, улица)</label>
+        <input id="extraQuery" placeholder="например: Новогиреево или балкон" oninput="refreshLinks()" />
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Обязательные условия</div>
+      <div class="toggles">
+        <label class="toggle-row"><span>🐱 Можно с кошкой / животными</span><input type="checkbox" id="petsAllowed" checked onchange="refreshLinks()" /></label>
+        <label class="toggle-row"><span>🛁 Полноценная ванна (не только душ)</span><input type="checkbox" id="requireBathtub" checked onchange="refreshLinks()" /></label>
+        <label class="toggle-row"><span>🛋️ Для 2-к: кухня-гостиная / евро</span><input type="checkbox" id="euro2" checked onchange="refreshLinks()" /></label>
+        <label class="toggle-row"><span>👤 Только собственник</span><input type="checkbox" id="ownerOnly" onchange="refreshLinks()" /></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Мгновенно открыть глобальный поиск на площадках</div>
+      <div class="platform-grid" id="platformButtons"></div>
+      <div class="hint">Ссылки автоматически включают выбранные станции D4, 15 мин пешком, цену, площадь, животных и ванну (на Циане).</div>
+    </div>
+
+    <button class="btn" id="cloudSearchBtn" onclick="runCloudGlobalSearch()">🔎 Запустить облачный поиск (пришлёт отчёт в чат)</button>
+    <button class="btn green" id="quickSaveMonitorBtn" onclick="saveCriteriaToCloudMonitor()">💾 Сохранить эти критерии в 30-мин мониторинг</button>
+    <div id="searchStatus" class="status"></div>
+  </div>
+
+  <!-- TAB 2: 30-MIN MONITOR SUMMARY -->
+  <div id="pane-monitor" class="pane">
+    <div class="card">
+      <div class="card-title">Текущий профиль 30-минутного мониторинга</div>
+      <div id="monitorPreview" class="hint">Загрузка текущих критериев...</div>
+    </div>
+    <button class="btn green" onclick="saveCriteriaToCloudMonitor('monitorStatus')">💾 Применить выбранные критерии к 30-мин мониторингу</button>
+    <button class="btn secondary" onclick="triggerMonitorNow()">🔄 Запустить внеплановую проверку сейчас</button>
+    <button class="btn secondary" onclick="syncFromCloud()">⬇️ Загрузить текущие критерии из облака</button>
+    <div id="monitorStatus" class="status"></div>
+  </div>
+
+  <!-- TAB 3: CLOUD CONNECTION -->
+  <div id="pane-connect" class="pane">
+    <div class="card">
+      <div class="card-title">Подключение к облаку GitHub (1 раз)</div>
+      <div class="hint" style="margin-bottom:10px;">
+        Чтобы кнопки «Сохранить в 30-мин мониторинг» и «Облачный поиск» работали в 1 нажатие прямо из Telegram, вставьте персональный токен GitHub (Fine-grained PAT с правами Actions: Read &amp; Write, Contents: Read для репозитория). Токен хранится только у вас в Telegram CloudStorage.
+      </div>
+      <div class="field">
+        <label>Репозиторий (owner/repo)</label>
+        <input id="ghRepo" value="idinahui13/dot-realty-monitor" />
+      </div>
+      <div class="field">
+        <label>GitHub Token (PAT)</label>
+        <input id="ghToken" type="password" placeholder="github_pat_..." />
+      </div>
+      <button class="btn" onclick="saveCloudConfig()">💾 Сохранить подключение</button>
+      <button class="btn secondary" onclick="openActionsFallback()">🌐 Открыть пульт GitHub Actions напрямую</button>
+      <div id="connectStatus" class="status"></div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const D4_CIAN = { 'железнодорожная': 530, 'ольгино': 526, 'кучино': 527, 'салтыковская': 528, 'никольское': 529, 'реутов': 531 };
+    const D4_AVITO = { 'железнодорожная': 2313, 'ольгино': 2314, 'кучино': 2315, 'салтыковская': 2316, 'никольское': 2317, 'реутов': 2318 };
+    const D4_DOMCLICK = { 'железнодорожная': 49021847, 'ольгино': 49021846, 'кучино': 49021845, 'салтыковская': 49021844, 'никольское': 49021843, 'реутов': 49021842 };
+    const D4_YANDEX = { 'железнодорожная': 219005, 'ольгино': 219006, 'кучино': 219007, 'салтыковская': 219008, 'никольское': 219009, 'реутов': 219010 };
+
+    function haptic(type = 'light') {
+      try { tg?.HapticFeedback?.impactOccurred(type); } catch {}
+    }
+
+    function openTab(name, btn) {
+      haptic('light');
+      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById('pane-' + name).classList.add('active');
+      btn.classList.add('active');
+      if (name === 'monitor') renderMonitorPreview();
+    }
+
+    function toggleChip(el) {
+      haptic('light');
+      el.classList.toggle('on');
+      refreshLinks();
+    }
+
+    function toggleStationChip(el) {
+      haptic('light');
+      el.classList.toggle('on');
+      refreshLinks();
+    }
+
+    function getCriteria() {
+      const rooms = [...document.querySelectorAll('#roomChips .chip.on')].map(el => Number(el.dataset.room));
+      const stations = [...document.querySelectorAll('#stationChips .chip.on')].map(el => el.dataset.st);
+      const extra = document.getElementById('extraQuery').value.trim();
+      return {
+        dealType: document.getElementById('dealType').value,
+        regions: document.getElementById('regions').value.split(',').map(s => s.trim()).filter(Boolean),
+        stations,
+        maxWalk: Number(document.getElementById('maxWalk').value) || 15,
+        rooms: rooms.length ? rooms : [2, 3],
+        priceMin: Number(document.getElementById('priceMin').value) || 0,
+        priceMax: Number(document.getElementById('priceMax').value) || 60000,
+        areaMin: Number(document.getElementById('areaMin').value) || 45,
+        areaMax: Number(document.getElementById('areaMax').value) || 68,
+        petsAllowed: document.getElementById('petsAllowed').checked,
+        requireBathtub: document.getElementById('requireBathtub').checked,
+        euro2: document.getElementById('euro2').checked,
+        ownerOnly: document.getElementById('ownerOnly').checked,
+        query: extra
+      };
+    }
+
+    function mapIds(stations, map) {
+      return stations.map(s => map[s.toLowerCase()]).filter(Boolean);
+    }
+
+    function buildPlatformUrls(c) {
+      const isRent = c.dealType === 'rent_long' || c.dealType === 'rent_daily';
+      // 1. Cian
+      const cp = new URLSearchParams({
+        deal_type: isRent ? 'rent' : 'sale',
+        engine_version: '2',
+        offer_type: 'flat',
+        currency: '2',
+        sort: 'creation_date_desc'
+      });
+      if (c.dealType === 'rent_long') cp.set('type', '4');
+      if (c.dealType === 'rent_daily') cp.set('type', '2');
+      const cm = mapIds(c.stations, D4_CIAN);
+      if (cm.length) cm.forEach((id, i) => cp.set('metro[' + i + ']', String(id)));
+      else cp.set('region', '1');
+      if (c.maxWalk) { cp.set('only_foot', '2'); cp.set('foot_min', String(c.maxWalk)); }
+      c.rooms.forEach(r => cp.set(r === 0 ? 'room9' : 'room' + r, '1'));
+      if (c.priceMin) cp.set('minprice', String(c.priceMin));
+      if (c.priceMax) cp.set('maxprice', String(c.priceMax));
+      if (c.areaMin) cp.set('minarea', String(c.areaMin));
+      if (c.areaMax) cp.set('maxarea', String(c.areaMax));
+      if (c.petsAllowed) cp.set('pets', '1');
+      if (c.requireBathtub) cp.set('bath', '1');
+      if (c.ownerOnly) cp.set('is_by_homeowner', '1');
+      const cianUrl = 'https://www.cian.ru/cat.php?' + cp.toString();
+
+      // 2. Avito
+      const ap = new URLSearchParams({ s: '104' });
+      if (c.priceMin) ap.set('pmin', String(c.priceMin));
+      if (c.priceMax) ap.set('pmax', String(c.priceMax));
+      const am = mapIds(c.stations, D4_AVITO);
+      if (am.length) ap.set('metro', am.join('-'));
+      if (c.maxWalk) ap.set('footWalkingMetro', String(c.maxWalk));
+      if (c.ownerOnly) ap.set('user', '1');
+      if (c.query) ap.set('q', c.query);
+      const avitoPath = c.dealType === 'buy_secondary' ? 'kvartiry/prodam/vtorichka'
+        : c.dealType === 'buy_new' ? 'kvartiry/prodam/novostroyka'
+        : c.dealType === 'rent_daily' ? 'kvartiry/sdam/posutochno'
+        : 'kvartiry/sdam/na_dlitelnyy_srok';
+      const avitoUrl = 'https://www.avito.ru/moskva_i_mo/' + avitoPath + '?' + ap.toString();
+
+      // 3. Domclick
+      const dp = new URLSearchParams({
+        deal_type: isRent ? 'rent' : 'sale',
+        category: 'living',
+        offer_type: 'flat',
+        sort: 'published',
+        sort_dir: 'desc'
+      });
+      if (c.dealType === 'rent_long') dp.set('rent_period', 'long');
+      const dm = mapIds(c.stations, D4_DOMCLICK);
+      dm.forEach(id => dp.append('aids', String(id)));
+      c.rooms.forEach(r => dp.append('rooms', r === 0 ? 'st' : String(r)));
+      if (isRent) {
+        if (c.priceMin) dp.set('rent_price__gte', String(c.priceMin));
+        if (c.priceMax) dp.set('rent_price__lte', String(c.priceMax));
+      } else {
+        if (c.priceMin) dp.set('price__gte', String(c.priceMin));
+        if (c.priceMax) dp.set('price__lte', String(c.priceMax));
+      }
+      if (c.areaMin) dp.set('area__gte', String(c.areaMin));
+      if (c.areaMax) dp.set('area__lte', String(c.areaMax));
+      if (c.maxWalk) dp.set('time_on_foot__lte', String(c.maxWalk));
+      if (c.petsAllowed) dp.set('with_animals', '1');
+      const domclickUrl = 'https://domclick.ru/search?' + dp.toString();
+
+      // 4. Yandex Realty
+      const yp = new URLSearchParams();
+      if (c.areaMin) yp.set('areaMin', String(c.areaMin));
+      if (c.areaMax) yp.set('areaMax', String(c.areaMax));
+      if (c.priceMin) yp.set('priceMin', String(c.priceMin));
+      if (c.priceMax) yp.set('priceMax', String(c.priceMax));
+      mapIds(c.stations, D4_YANDEX).forEach(id => yp.append('metroGeoId', String(id)));
+      if (c.maxWalk) { yp.set('metroTransport', 'ON_FOOT'); yp.set('timeToMetro', String(c.maxWalk)); }
+      c.rooms.forEach(r => yp.append('roomsTotal', r === 0 ? 'STUDIO' : String(r)));
+      if (c.petsAllowed) yp.set('withPets', 'YES');
+      if (c.ownerOnly) yp.set('agents', 'NO');
+      const yandexUrl = 'https://realty.yandex.ru/moskva_i_moskovskaya_oblast/' + (isRent ? 'snyat' : 'kupit') + '/kvartira/?' + yp.toString();
+
+      // 5. Mir Kvartir
+      const mp = new URLSearchParams();
+      if (c.rooms.includes(1)) mp.set('oneRoom', 'true');
+      if (c.rooms.includes(2)) mp.set('twoRooms', 'true');
+      if (c.rooms.includes(3)) mp.set('threeRooms', 'true');
+      if (c.areaMin) mp.set('areaFrom', String(c.areaMin));
+      if (c.areaMax) mp.set('areaTo', String(c.areaMax));
+      if (c.priceMax) mp.set('priceTo', String(c.priceMax));
+      const mirUrl = 'https://' + (isRent ? 'arenda' : 'www') + '.mirkvartir.ru/listing/?' + mp.toString();
+
+      return [
+        { name: '🔵 Циан', url: cianUrl, primary: true },
+        { name: '🟢 Авито', url: avitoUrl, primary: true },
+        { name: '🟩 Домклик', url: domclickUrl, primary: true },
+        { name: '🟡 Яндекс', url: yandexUrl, primary: false },
+        { name: '🏠 Мир Квартир', url: mirUrl, primary: false }
+      ];
+    }
+
+    function openExt(url) {
+      haptic('light');
+      if (tg && tg.openLink) tg.openLink(url);
+      else window.open(url, '_blank');
+    }
+
+    function refreshLinks() {
+      const c = getCriteria();
+      const list = buildPlatformUrls(c);
+      const box = document.getElementById('platformButtons');
+      box.innerHTML = '';
+      list.forEach(item => {
+        const btn = document.createElement('button');
+        btn.className = 'plat-btn' + (item.primary ? ' primary' : '');
+        btn.textContent = item.name + ' ↗';
+        btn.onclick = () => openExt(item.url);
+        box.appendChild(btn);
+      });
+      renderMonitorPreview();
+    }
+
+    function renderMonitorPreview() {
+      const c = getCriteria();
+      const dealLabels = { rent_long: 'Долгосрочная аренда', rent_daily: 'Посуточная', buy_secondary: 'Покупка (вторичка)', buy_new: 'Покупка (новостройка)' };
+      document.getElementById('monitorPreview').innerHTML =
+        '<b>' + dealLabels[c.dealType] + '</b><br/>'
+        + '🚇 Станции: ' + (c.stations.length ? c.stations.join(', ') : c.regions.join(', ')) + ' (до ' + c.maxWalk + ' мин)<br/>'
+        + '💰 Бюджет: ' + c.priceMin.toLocaleString('ru-RU') + ' – ' + c.priceMax.toLocaleString('ru-RU') + ' ₽<br/>'
+        + '📐 Площадь: ' + c.areaMin + '–' + c.areaMax + ' м² · Комнат: ' + c.rooms.join(', ') + '<br/>'
+        + '✅ Условия: ' + [c.petsAllowed ? '🐱 с кошкой' : null, c.requireBathtub ? '🛁 ванна' : null, c.euro2 ? '🛋️ 2к кухня-гостиная' : null, c.ownerOnly ? '👤 собственник' : null].filter(Boolean).join(' · ');
+    }
+
+    function showStatus(id, text, ok) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = 'status ' + (ok ? 'ok' : 'err');
+    }
+
+    function getCloudCreds() {
+      return {
+        repo: (document.getElementById('ghRepo').value.trim() || 'idinahui13/dot-realty-monitor'),
+        token: document.getElementById('ghToken').value.trim()
+      };
+    }
+
+    function saveCloudConfig() {
+      const { repo, token } = getCloudCreds();
+      localStorage.setItem('dot_gh_repo', repo);
+      localStorage.setItem('dot_gh_token', token);
+      if (tg?.CloudStorage) {
+        tg.CloudStorage.setItem('dot_gh_repo', repo);
+        tg.CloudStorage.setItem('dot_gh_token', token);
+      }
+      document.getElementById('cloudBadge').textContent = token ? '🟢 Подключено' : 'Облако 24/7';
+      showStatus('connectStatus', '✅ Подключение сохранено! Теперь облачный поиск и сохранение критериев работают в 1 нажатие.', true);
+      haptic('medium');
+    }
+
+    function loadCloudConfig() {
+      const apply = (repo, token) => {
+        if (repo) document.getElementById('ghRepo').value = repo;
+        if (token) {
+          document.getElementById('ghToken').value = token;
+          document.getElementById('cloudBadge').textContent = '🟢 Подключено';
+          syncFromCloud(true);
+        }
+      };
+      if (tg?.CloudStorage) {
+        tg.CloudStorage.getItems(['dot_gh_repo', 'dot_gh_token'], (_err, vals) => {
+          apply(vals?.dot_gh_repo || localStorage.getItem('dot_gh_repo'), vals?.dot_gh_token || localStorage.getItem('dot_gh_token'));
+        });
+      } else {
+        apply(localStorage.getItem('dot_gh_repo'), localStorage.getItem('dot_gh_token'));
+      }
+    }
+
+    async function dispatchGithubWorkflow(workflowFile, inputs, statusId, successText) {
+      const { repo, token } = getCloudCreds();
+      if (!token) {
+        showStatus(statusId, 'Сначала введите GitHub Token во вкладке «🔑 Облако» (или нажмите кнопки Циан/Авито/Домклик выше для мгновенного поиска).', false);
+        return false;
+      }
+      haptic('medium');
+      showStatus(statusId, '⏳ Отправляю задачу в облако GitHub...', true);
+      try {
+        const res = await fetch('https://api.github.com/repos/' + repo + '/actions/workflows/' + workflowFile + '/dispatches', {
+          method: 'POST',
+          headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ ref: 'main', inputs })
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error('GitHub HTTP ' + res.status + ': ' + errText.slice(0, 140));
+        }
+        showStatus(statusId, successText, true);
+        return true;
+      } catch (err) {
+        showStatus(statusId, '❌ Ошибка: ' + err.message, false);
+        return false;
+      }
+    }
+
+    async function runCloudGlobalSearch() {
+      const c = getCriteria();
+      await dispatchGithubWorkflow('global-search.yml', {
+        deal_type: c.dealType,
+        regions: c.regions.join(', '),
+        stations: c.stations.join(', '),
+        max_walk_min: String(c.maxWalk),
+        rooms: c.rooms.join(', '),
+        price_max: String(c.priceMax),
+        area_min: String(c.areaMin),
+        area_max: String(c.areaMax),
+        pets_allowed: String(c.petsAllowed),
+        require_bathtub: String(c.requireBathtub),
+        euro_2_room: String(c.euro2),
+        owner_only: String(c.ownerOnly),
+        query: c.query
+      }, 'searchStatus', '✅ Глобальный поиск запущен в облаке! Через ~20 секунд отчёт с вариантами и медианой придёт прямо в ваш чат Telegram.');
+    }
+
+    async function saveCriteriaToCloudMonitor(statusId = 'searchStatus') {
+      const c = getCriteria();
+      const stationList = [...new Set([...c.stations, ...(c.stations.includes('Железнодорожная') ? ['Железнодорожный'] : []), ...(c.stations.includes('Салтыковская') ? ['Салтыковка'] : []), ...(c.stations.includes('Реутов') ? ['Новокосино'] : [])])];
+      await dispatchGithubWorkflow('update-criteria.yml', {
+        deal_type: c.dealType,
+        regions: c.regions.join(', '),
+        stations: stationList.join(', '),
+        max_walk_min: String(c.maxWalk),
+        rooms: c.rooms.join(', '),
+        price_min: String(c.priceMin),
+        price_max: String(c.priceMax),
+        area_min: String(c.areaMin),
+        area_max: String(c.areaMax),
+        pets_allowed: String(c.petsAllowed),
+        require_bathtub: String(c.requireBathtub),
+        euro_2_room: String(c.euro2),
+        owner_only: String(c.ownerOnly)
+      }, statusId, '✅ Новые критерии отправлены в облако! Через ~20 секунд config/watchlists.json обновится, а бот пришлёт подтверждение в чат.');
+    }
+
+    async function triggerMonitorNow() {
+      await dispatchGithubWorkflow('cloud-monitor-30m.yml', { send_test_ping: 'false' }, 'monitorStatus', '✅ Внеплановая проверка запущена в облаке! Если найдутся новые подходящие квартиры — бот сразу пришлёт их в чат.');
+    }
+
+    async function syncFromCloud(silent = false) {
+      const { repo, token } = getCloudCreds();
+      if (!token) {
+        if (!silent) showStatus('monitorStatus', 'Сначала укажите GitHub Token во вкладке «🔑 Облако».', false);
+        return;
+      }
+      try {
+        const res = await fetch('https://api.github.com/repos/' + repo + '/contents/config/watchlists.json?ref=main', {
+          headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token }
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const file = await res.json();
+        const bytes = Uint8Array.from(atob(file.content.replace(/\s+/g, '')), ch => ch.charCodeAt(0));
+        const parsed = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+        const wl = parsed.watchlists?.[0];
+        if (!wl) return;
+        document.getElementById('dealType').value = wl.dealType || 'rent_long';
+        document.getElementById('regions').value = (wl.regions || []).join(', ');
+        document.getElementById('maxWalk').value = wl.maxStationWalkMin || 15;
+        document.getElementById('priceMin').value = wl.priceMin || 20000;
+        document.getElementById('priceMax').value = wl.priceMax || 60000;
+        document.getElementById('areaMin').value = wl.areaMin || 45;
+        document.getElementById('areaMax').value = wl.areaMax || 68;
+        document.getElementById('petsAllowed').checked = Boolean(wl.petsAllowed);
+        document.getElementById('requireBathtub').checked = Boolean(wl.requireBathtub);
+        document.getElementById('euro2').checked = Boolean(wl.requireKitchenLivingFor2Room);
+        document.getElementById('ownerOnly').checked = Boolean(wl.ownerOnly);
+
+        const roomsSet = new Set((wl.rooms || []).map(Number));
+        document.querySelectorAll('#roomChips .chip').forEach(ch => ch.classList.toggle('on', roomsSet.has(Number(ch.dataset.room))));
+        const stLower = new Set((wl.stations || []).map(s => s.toLowerCase()));
+        document.querySelectorAll('#stationChips .chip').forEach(ch => ch.classList.toggle('on', stLower.has(ch.dataset.st.toLowerCase())));
+
+        refreshLinks();
+        if (!silent) showStatus('monitorStatus', '✅ Актуальные критерии загружены из облака.', true);
+      } catch (err) {
+        if (!silent) showStatus('monitorStatus', 'Не удалось загрузить: ' + err.message, false);
+      }
+    }
+
+    function openActionsFallback() {
+      const { repo } = getCloudCreds();
+      openExt('https://github.com/' + repo + '/actions');
+    }
+
+    refreshLinks();
+    loadCloudConfig();
+  </script>
+</body>
+</html>
